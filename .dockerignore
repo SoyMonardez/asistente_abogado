@@ -1,0 +1,7 @@
+**
+!backend/app
+!backend/migrations
+!backend/prompts
+!backend/requirements.txt
+!config
+**/__pycache__

@@ -1,0 +1,22 @@
+# Por ahora, solo la API. Se suman: web, worker-investigacion, worker-whisper y pasarela-voz.
+name: asistente-demo
+
+services:
+  api:
+    build: {context: ., dockerfile: backend/Dockerfile}
+    env_file: .env
+    # Solo esta computadora. Nunca publicar este puerto en internet.
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["datos-demo:/app/datos"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/salud', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+
+volumes:
+  datos-demo:

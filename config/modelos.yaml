@@ -1,0 +1,42 @@
+# Router central. Cambiar un modelo acá alcanza: la aplicación solo conoce funciones.
+# Precios en USD por millón de tokens (referencia del 3/11/2026; revisar antes de la demo).
+modelos:
+  claude-opus-5-5:
+    proveedor: anthropic
+    tramos: [{entrada: 4.00, salida: 20.00, cache_lectura: 0.20, cache_escritura: 5.00}]
+  claude-sonnet-5-5:
+    proveedor: anthropic
+    tramos: [{entrada: 2.00, salida: 10.00, cache_lectura: 0.10, cache_escritura: 2.50}]
+  claude-haiku-5-5:
+    proveedor: anthropic
+    tramos:
+      - {hasta: 100000, entrada: 0.10, salida: 0.50, cache_lectura: 0.01, cache_escritura: 0.125}
+      - {entrada: 0.50, salida: 2.50, cache_lectura: 0.05, cache_escritura: 0.625}
+
+busqueda_web_usd: 0.01  # por búsqueda
+
+funciones:
+  clasificar: {modelo: claude-haiku-5-5, esfuerzo: low, max_salida: 2000, cache: [prompt]}
+  presentar: {modelo: claude-haiku-5-5, esfuerzo: low, max_salida: 4000, cache: [prompt]}
+  asistente: {modelo: claude-haiku-5-5, esfuerzo: low, max_salida: 3000, cache: [prompt]}
+  explorar_web: {modelo: claude-opus-5-5, esfuerzo: low, max_salida: 4000, cache: [prompt]}
+  investigar: {modelo: claude-opus-5-5, esfuerzo: medium, max_salida: 8000, cache: [prompt, fuentes_publicas]}
+  investigar_profundo: {modelo: claude-opus-5-5, esfuerzo: high, max_salida: 16000, cache: [prompt, fuentes_publicas]}
+  verificar: {modelo: claude-opus-5-5, esfuerzo: low, max_salida: 4000, cache: [prompt]}
+  # Apagado hasta superar la evaluación de precisión jurídica con la abogada.
+  investigar_intermedio:
+    modelo: claude-sonnet-5-5
+    esfuerzo: medium
+    max_salida: 8000
+    cache: [prompt, fuentes_publicas]
+    habilitado: false
+    motivo: Falta superar la evaluación de precisión jurídica
+
+# Sin modelos de respaldo automáticos: ante una falla se informa y se ofrece reintentar.
+respaldo_automatico: false
+
+presupuesto:
+  bolsas_usd: {interna: 3.00, abogada: 11.00, voz: 6.00}
+  tope_diario_usd: {interna: 1.50, abogada: 3.00, voz: 1.50}
+  tope_investigacion_usd: {investigar: 0.80, investigar_profundo: 2.50}
+  alertas: [50, 80, 100]
