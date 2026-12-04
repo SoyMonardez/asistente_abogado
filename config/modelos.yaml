@@ -1,5 +1,5 @@
 # Router central. Cambiar un modelo acá alcanza: la aplicación solo conoce funciones.
-# Precios en USD por millón de tokens (referencia del 3/11/2026; revisar antes de la demo).
+# Precios en USD por millón de tokens. Verificados el 4/12/2026 contra la tabla oficial de Anthropic.
 modelos:
   claude-opus-5-5:
     proveedor: anthropic
@@ -20,9 +20,25 @@ funciones:
   presentar: {modelo: claude-haiku-5-5, esfuerzo: low, max_salida: 4000, cache: [prompt]}
   asistente: {modelo: claude-haiku-5-5, esfuerzo: low, max_salida: 3000, cache: [prompt]}
   explorar_web: {modelo: claude-opus-5-5, esfuerzo: low, max_salida: 4000, cache: [prompt]}
-  investigar: {modelo: claude-opus-5-5, esfuerzo: medium, max_salida: 8000, cache: [prompt, fuentes_publicas]}
+  # Esfuerzo alto: piensa más antes de buscar y al leer. El razonamiento cuenta dentro de max_salida.
+  investigar: {modelo: claude-opus-5-5, esfuerzo: high, max_salida: 16000, cache: [prompt, fuentes_publicas]}
   investigar_profundo: {modelo: claude-opus-5-5, esfuerzo: high, max_salida: 16000, cache: [prompt, fuentes_publicas]}
+  # Una vuelta para arreglar las afirmaciones que no pasaron los controles. Mismo modelo y misma charla
+  # que la investigación (no cambiar el modelo: perdería el razonamiento previo), pero más barata.
+  corregir: {modelo: claude-opus-5-5, esfuerzo: medium, max_salida: 8000, cache: [prompt, fuentes_publicas]}
   verificar: {modelo: claude-opus-5-5, esfuerzo: low, max_salida: 4000, cache: [prompt]}
+  # Análisis del caso completo por secciones (cronología, quién dijo qué, vías posibles).
+  analizar: {modelo: claude-opus-5-5, esfuerzo: medium, max_salida: 16000, cache: [prompt]}
+  # Expedientes largos: marca por partes los pasajes relevantes antes del análisis.
+  marcar: {modelo: claude-haiku-5-5, esfuerzo: low, max_salida: 8000, cache: [prompt]}
+  # Chat: decide si un mensaje se charla (saludos, uso, pedir datos) o se investiga.
+  conversar: {modelo: claude-haiku-5-5, esfuerzo: low, max_salida: 1500, cache: [prompt]}
+  # Dictado: de la transcripción literal al mensaje limpio (sin muletillas ni palabras mal oídas).
+  afinar: {modelo: claude-haiku-5-5, esfuerzo: low, max_salida: 1500, cache: [prompt]}
+  # Nombres cortos para chats y proyectos.
+  nombrar: {modelo: claude-haiku-5-5, esfuerzo: low, max_salida: 300, cache: [prompt]}
+  # Lectura de fotos, capturas y escaneos.
+  leer_imagen: {modelo: claude-haiku-5-5, esfuerzo: low, max_salida: 8000, cache: [prompt]}
   # Apagado hasta superar la evaluación de precisión jurídica con la abogada.
   investigar_intermedio:
     modelo: claude-sonnet-5-5
@@ -32,11 +48,26 @@ funciones:
     habilitado: false
     motivo: Falta superar la evaluación de precisión jurídica
 
+# Lectura en voz (ElevenLabs). El precio es una estimación: revisarlo con el plan contratado antes de la demo.
+# Las respuestas más largas que max_caracteres no se leen: cortarlas podría omitir una salvedad.
+voz:
+  modelo_tts: eleven_multilingual_v2
+  # En la conversación por voz el audio sale en streaming con el modelo rápido: medido el 2026-12-04,
+  # el primer audio llega en 0,36 s (multilingual_v2: 0,83 s; esperando el audio entero: 1,1 s o más).
+  modelo_tts_vivo: eleven_flash_v2_5
+  usd_por_mil_caracteres: 0.30
+  max_caracteres: 4000
+
 # Sin modelos de respaldo automáticos: ante una falla se informa y se ofrece reintentar.
 respaldo_automatico: false
 
 presupuesto:
+  # Referencia para los avisos de gasto (50, 80 y 100 %). No frena: la herramienta sigue andando.
+  # El techo real de gasto se fija en la consola de Anthropic (límite mensual de la cuenta).
   bolsas_usd: {interna: 3.00, abogada: 11.00, voz: 6.00}
-  tope_diario_usd: {interna: 1.50, abogada: 3.00, voz: 1.50}
-  tope_investigacion_usd: {investigar: 0.80, investigar_profundo: 2.50}
+  # Sin tope diario (a pedido: nadie se queda sin la herramienta a mitad del día).
+  # Para volver a ponerlo: tope_diario_usd: {interna: 1.50, abogada: 3.00, voz: 1.50}
+  tope_diario_usd: {}
+  # Freno por consulta: que una falla no gaste de más en una sola investigación.
+  tope_investigacion_usd: {investigar: 1.50, investigar_profundo: 2.50, investigar_intermedio: 0.80, analizar: 1.50}
   alertas: [50, 80, 100]

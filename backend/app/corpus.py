@@ -3,7 +3,7 @@ import hashlib
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
 from .db import Base
 from .extraccion import dividir, extraer
@@ -81,6 +81,27 @@ class Corpus:
                       for i, r in enumerate(recortes))
             return v.id, True
 
+    def listar(self) -> dict:
+        """La biblioteca a la vista: cada fuente con su texto más reciente, cuántos pasajes tiene y el primero."""
+        with self.base.lectura() as s:
+            ultima = (select(VersionFuente.fuente_id, func.max(VersionFuente.consultada_en).label("en"))
+                      .group_by(VersionFuente.fuente_id).subquery())
+            filas = s.execute(
+                select(Fuente, VersionFuente.id, VersionFuente.texto_al, VersionFuente.consultada_en)
+                .join(VersionFuente, VersionFuente.fuente_id == Fuente.id)
+                .join(ultima, (ultima.c.fuente_id == VersionFuente.fuente_id) & (ultima.c.en == VersionFuente.consultada_en))
+                .order_by(Fuente.jurisdiccion, Fuente.tipo, Fuente.titulo)).all()
+            pasajes = dict(s.execute(select(Bloque.version_id, func.count()).group_by(Bloque.version_id)).all())
+            primeros = dict(s.execute(select(Bloque.version_id, func.min(Bloque.id)).group_by(Bloque.version_id)).all())
+            estado = s.get(EstadoInfoleg, 1)
+            fuentes = [{
+                "id": f.id, "tipo": f.tipo, "titulo": f.titulo, "numero": f.numero, "jurisdiccion": f.jurisdiccion,
+                "oficial": f.oficial, "derogada": f.derogada, "url": f.url, "infoleg": f.infoleg_id is not None,
+                "texto_al": texto_al.isoformat() if texto_al else None, "consultada_en": consultada.isoformat(),
+                "pasajes": pasajes.get(version_id, 0), "primer_bloque": primeros.get(version_id),
+            } for f, version_id, texto_al, consultada in filas]
+            return {"fuentes": fuentes, "infoleg_al": estado.datos_al.isoformat() if estado else None}
+
     def clasificar(self, bloque_id: int, rol: str) -> bool:
         """La abogada indica qué parte de un fallo es cada bloque. El texto no se toca."""
         if rol not in ROLES_FALLO:
@@ -139,7 +160,7 @@ class Corpus:
                             f"Los datos de InfoLEG son del {estado.datos_al:%d/%m/%Y}, anteriores a este texto")
         n = len(s.scalars(select(ModificacionInfoleg.modificatoria_id).where(
             ModificacionInfoleg.modificada_id == f.infoleg_id,
-            or_(ModificacionInfoleg.fecha_boletin >= v.texto_al,
+            or_(ModificacionInfoleg.fecha_boletin > v.texto_al,
                 ModificacionInfoleg.fecha_boletin.is_(None)))).all())
         if n:
             return Vigencia("posible_cambio", f"Posible cambio: {n} norma(s) pudieron modificarla después del {v.texto_al:%d/%m/%Y}")

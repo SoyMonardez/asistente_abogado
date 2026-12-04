@@ -1,0 +1,5 @@
+# Solo para el transcriptor (imagen con CON_WHISPER=1). Corre en CPU; el modelo se baja la primera vez.
+faster-whisper==1.2.1
+onnx-asr==0.12.0
+# av 17 o más nuevo ya no acepta metadata_errors, que faster-whisper 1.2.1 usa para abrir el audio.
+av==16.1.0

@@ -1,0 +1,63 @@
+/* Orden de capas: los estilos propios anteriores (legado) quedan por debajo de las utilidades de Tailwind,
+   así los componentes de unlumen se ven como fueron diseñados y lo existente no se rompe. */
+@layer theme, base, legado, components, utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./estilos.css" layer(legado);
+
+/* Siempre oscuro: las clases dark: de los componentes aplican sin depender del sistema. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Fichas al estilo shadcn sobre la paleta negra del estudio, con acento cobre. */
+:root {
+  --background: var(--papel);
+  --foreground: var(--tinta);
+  --card: var(--superficie);
+  --card-foreground: var(--tinta);
+  --popover: var(--superficie);
+  --popover-foreground: var(--tinta);
+  --primary: var(--tinta);
+  --primary-foreground: var(--papel);
+  --muted: var(--superficie-2);
+  --muted-foreground: var(--tinta-suave);
+  --accent: var(--superficie-2);
+  --accent-foreground: var(--tinta);
+  --border: var(--linea);
+  --input: var(--linea);
+  --ring: #4a4a52;
+  --destructive: var(--mal);
+  --accent-pro: #d9a066;
+  --sidebar: #050506;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-pro: var(--accent-pro);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-sidebar: var(--sidebar);
+  --font-sans: var(--sans);
+  --font-serif: var(--serif);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}

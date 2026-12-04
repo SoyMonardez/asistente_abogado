@@ -11,10 +11,11 @@ from .modelos_privados import AlertaGasto, Bolsa, Movimiento, Usuario, ahora
 from .router_modelos import Router, Uso, micro
 
 ZONA = ZoneInfo("America/Argentina/San_Juan")
+INVESTIGACIONES = ("investigar", "investigar_profundo", "investigar_intermedio", "analizar")
 
 
 class SinSaldo(Exception):
-    """Frena solo lo pago: notas, agenda, fuentes y grabaciones siguen funcionando."""
+    """Frena solo lo pago (una consulta que se pasa de su tope): notas, agenda, fuentes y grabaciones siguen."""
 
 
 def inicio_del_dia() -> datetime:
@@ -37,8 +38,9 @@ class Presupuesto:
         with self.base.escritura() as s:
             for nombre, usd in self.reglas.bolsas_usd.items():
                 if not s.scalar(select(Bolsa).where(Bolsa.estudio_id == estudio_id, Bolsa.nombre == nombre)):
+                    tope = self.reglas.tope_diario_usd.get(nombre)
                     s.add(Bolsa(estudio_id=estudio_id, nombre=nombre, total=micro(usd),
-                                tope_diario=micro(self.reglas.tope_diario_usd[nombre])))
+                                tope_diario=None if tope is None else micro(tope)))
 
     @staticmethod
     def bolsa_de(usuario: Usuario) -> str:
@@ -56,11 +58,12 @@ class Presupuesto:
                 Bolsa.estudio_id == usuario.estudio_id, Bolsa.nombre == nombre))
             if bolsa is None:
                 raise SinSaldo("No hay presupuesto configurado")
-            de_bolsa = select(_COMPROMETIDO).where(Movimiento.bolsa_id == bolsa.id)
-            if s.scalar(de_bolsa) + peor_caso > bolsa.total:
-                raise SinSaldo("Se alcanzó el presupuesto de la prueba")
-            if bolsa.tope_diario is not None and (
-                s.scalar(de_bolsa.where(Movimiento.en >= inicio_del_dia())) + peor_caso > bolsa.tope_diario):
+            # El total de la bolsa es una referencia para avisar (50, 80 y 100 %), no un freno: quien usa la
+            # herramienta no se queda sin ella a mitad del día. El único freno es el de cada consulta, para que una
+            # falla no gaste de más. Un tope diario solo se aplica si se configura (por defecto no hay).
+            tope_diario = self.reglas.tope_diario_usd.get(nombre)
+            if tope_diario is not None and (s.scalar(select(_COMPROMETIDO).where(
+                    Movimiento.bolsa_id == bolsa.id, Movimiento.en >= inicio_del_dia())) + peor_caso > micro(tope_diario)):
                 raise SinSaldo("Se alcanzó el límite de hoy")
             if investigacion_id and modo in self.reglas.tope_investigacion_usd:
                 usado = s.scalar(select(_COMPROMETIDO).where(Movimiento.investigacion_id == investigacion_id))
@@ -127,9 +130,20 @@ class Presupuesto:
                     Movimiento.funcion, func.count(), func.sum(Movimiento.real)
                 ).where(Movimiento.bolsa_id == b.id, Movimiento.estado == "liquidado")
                  .group_by(Movimiento.funcion)).all()
+                # Costo por investigación: todas las llamadas de cada consulta que llegó a investigar (la charla
+                # previa, la verificación y la redacción incluidas). Las charlas solas cuestan centavos y van aparte.
+                investigadas = select(Movimiento.investigacion_id).where(
+                    Movimiento.bolsa_id == b.id, Movimiento.funcion.in_(INVESTIGACIONES)).distinct()
+                consultas = s.execute(select(func.count(func.distinct(Movimiento.investigacion_id)),
+                                             func.coalesce(func.sum(Movimiento.real), 0))
+                                      .where(Movimiento.bolsa_id == b.id, Movimiento.estado == "liquidado",
+                                             Movimiento.investigacion_id.in_(investigadas))).one()
                 salida.append({
                     "bolsa": b.nombre, "total": b.total,
                     "comprometido": s.scalar(select(_COMPROMETIDO).where(Movimiento.bolsa_id == b.id)),
+                    "hoy": s.scalar(select(_COMPROMETIDO).where(Movimiento.bolsa_id == b.id,
+                                                                Movimiento.en >= inicio_del_dia())),
+                    "investigaciones": {"cantidad": consultas[0], "costo": consultas[1]},
                     "por_funcion": {f: {"llamadas": n, "costo": c} for f, n, c in por_funcion},
                     "alertas": list(s.scalars(select(AlertaGasto.umbral).where(
                         AlertaGasto.bolsa_id == b.id).order_by(AlertaGasto.umbral))),

@@ -118,11 +118,56 @@ def test_lectura_de_datos():
     ("50 %", {("50", "%")}),
     ("$ 1.500", {("1500", "peso")}),
     ("parientes hasta el cuarto grado", {("4", "grado")}),
-    ("un mes de sueldo", {("1", "mes")}),
+    ("un mes de sueldo", {("1", "mes"), ("1", "sueldo")}),
+    ("un año de remuneraciones", {("1", "ano")}),
+    ("siete y medio (7 y 1/2) meses", {("7", "mes"), ("1/2", "mes")}),
+    ("7 meses y medio", {("7", "mes")}),
     ("una persona con cinco hijos", set()),
 ])
 def test_medidas(texto, esperado):
     assert medidas(plano(texto)) == esperado
+
+
+# Un artículo ficticio con dos párrafos: la salvedad del primero no toca al segundo.
+PRESUNCION = ("ARTÍCULO 50.- Se presume, salvo prueba en contrario, que el despido obedece al embarazo cuando "
+              "fuese dispuesto dentro de los siete y medio (7 y 1/2) meses anteriores al parto. En tales condiciones "
+              "dará lugar a la indemnización del artículo 12.\n"
+              "En caso de incumplimiento de esta prohibición, el empleador abonará un (1) mes de sueldo por año.\n"
+              "Los aportes se pagan en término.\n"
+              "Las licencias se rigen por el convenio.\n"
+              "Queda excluida la aplicación del artículo 99 a los contratos de temporada.")
+PRES = BloqueFuente(20, PRESUNCION, PRESUNCION, articulo="50", titulo="Ley de Prueba", numero="99.123")
+CTX_PRES = replace(CTX, bloques={**BLOQUES, 20: PRES}, leidos=frozenset({*BLOQUES, 20}))
+CITA_PRES = "Se presume, salvo prueba en contrario, que el despido obedece al embarazo"
+CITA_PLAZO = ("Se presume, salvo prueba en contrario, que el despido obedece al embarazo cuando fuese dispuesto "
+              "dentro de los siete y medio (7 y 1/2) meses anteriores al parto.")
+CITA_PAGO = "En caso de incumplimiento de esta prohibición, el empleador abonará un (1) mes de sueldo por año."
+
+
+@pytest.mark.parametrize("texto, cita, hablado", [
+    # La salvedad dicha con otras palabras.
+    ("La presunción admite prueba en contrario: el despido se presume por el embarazo.", CITA_PRES, ""),
+    ("Salvo prueba en contrario, el despido dentro de los 7 meses y medio previos al parto se presume por el embarazo.",
+     CITA_PLAZO, "Si fue dentro de los siete meses y medio antes del parto, se presume, salvo prueba en contrario."),
+    # Remite al art. 12, que se leyó: se puede nombrar, también a secas en la versión hablada.
+    ("Salvo prueba en contrario, la presunción lleva a la indemnización del art. 12.", CITA_PRES,
+     "Salvo prueba en contrario, te manda al 12."),
+    # "esta prohibición" remite a otra oración; "un sueldo" es "un mes de sueldo".
+    ("Si el empleador incumple, paga un sueldo por año.", CITA_PAGO, ""),
+])
+def test_salvedades_y_referencias_bien_dichas(texto, cita, hablado):
+    assert validar(Afirmacion("a", "norma", texto, (Cita(20, cita),), hablado), CTX_PRES) == []
+
+
+def test_salvedades_y_referencias_que_siguen_frenando():
+    def fallas(texto, cita=CITA_PRES):
+        return {f.codigo: f.detalle for f in validar(Afirmacion("a", "norma", texto, (Cita(20, cita),)), CTX_PRES)}
+    omitida = fallas("El despido se presume por el embarazo.")
+    assert omitida["excepcion_omitida"] == 'El artículo dice "salvo prueba en contrario" y la afirmación no lo menciona'
+    assert "articulo_sin_respaldo" in fallas("Salvo prueba en contrario, rige el art. 77.")  # no se leyó
+    assert "numero_sin_respaldo" in fallas("Salvo prueba en contrario, se presume si faltan 8 meses.")
+    # Una salvedad de un párrafo lejano no se exige (la revisa el verificador con el artículo entero).
+    assert fallas("Los aportes se pagan en término.", "Los aportes se pagan en término.") == {}
 
 
 def test_norma_que_regula_al_tribunal():

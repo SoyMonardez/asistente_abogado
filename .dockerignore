@@ -3,5 +3,13 @@
 !backend/migrations
 !backend/prompts
 !backend/requirements.txt
+!backend/requirements-whisper.txt
 !config
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/tsconfig.json
+!web/vite.config.ts
+!web/src
+!despliegue/Caddyfile
 **/__pycache__

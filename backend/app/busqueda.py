@@ -28,7 +28,8 @@ class Resultado:
 
 class Buscador(Protocol):
     def buscar(self, consulta: str, *, jurisdicciones: list[str] | None = None,
-               tipos: list[str] | None = None, limite: int = 10) -> list[Resultado]: ...
+               tipos: list[str] | None = None, fuentes: list[str] | None = None,
+               limite: int = 10) -> list[Resultado]: ...
 
 
 def sin_tildes(t: str) -> str:
@@ -58,12 +59,13 @@ class BuscadorFTS5:
     def __init__(self, base: Base):
         self.base = base
 
-    def buscar(self, consulta: str, *, jurisdicciones=None, tipos=None, limite: int = 10) -> list[Resultado]:
+    def buscar(self, consulta: str, *, jurisdicciones=None, tipos=None, fuentes=None,
+               limite: int = 10) -> list[Resultado]:
         fts = a_fts(consulta)
         if fts is None:
             return []
         filtros, params = "", {"q": fts, "n": min(limite, 50)}
-        for campo, valores in (("jurisdiccion", jurisdicciones), ("tipo", tipos)):
+        for campo, valores in (("jurisdiccion", jurisdicciones), ("tipo", tipos), ("id", fuentes)):
             if valores:
                 claves = [f"{campo}{i}" for i in range(len(valores))]
                 filtros += f" AND f.{campo} IN ({', '.join(':' + c for c in claves)})"

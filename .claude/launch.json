@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "web", "run", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "web-alternativa",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["-e", "process.env.WEB_PUERTO='5180';process.env.API_URL='http://127.0.0.1:8010';process.chdir('web');require('child_process').spawn(process.execPath,['node_modules/vite/bin/vite.js'],{stdio:'inherit',env:process.env}).on('exit',c=>process.exit(c))"],
+      "port": 5180
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 """Tablas privadas. Todo lleva estudio_id para sumar profesionales sin rehacer el sistema."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import JSON, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Index, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import BasePrivada
@@ -28,12 +28,10 @@ class Usuario(BasePrivada):
     __tablename__ = "usuarios"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=nuevo_id)
     estudio_id: Mapped[str] = mapped_column(ForeignKey("estudios.id"), index=True)
-    correo: Mapped[str] = mapped_column(String(200), unique=True)
+    usuario: Mapped[str] = mapped_column(String(200), unique=True)
     nombre: Mapped[str] = mapped_column(String(200))
     rol: Mapped[str] = mapped_column(String(20))  # abogada | admin
     clave_hash: Mapped[str] = mapped_column(String(300))
-    totp_secreto: Mapped[str] = mapped_column(String(64))
-    totp_ultimo_paso: Mapped[int] = mapped_column(default=0)
     intentos_fallidos: Mapped[int] = mapped_column(default=0)
     bloqueado_hasta: Mapped[datetime | None]
     creado_en: Mapped[datetime] = mapped_column(default=ahora)
@@ -127,3 +125,135 @@ class AlertaGasto(BasePrivada):
     bolsa_id: Mapped[str] = mapped_column(ForeignKey("bolsas.id"))
     umbral: Mapped[int]
     en: Mapped[datetime] = mapped_column(default=ahora)
+
+
+# --- expedientes (solo casos ficticios hasta la revisión de privacidad) --------
+class Expediente(BasePrivada):
+    __tablename__ = "expedientes"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=nuevo_id)
+    estudio_id: Mapped[str] = mapped_column(ForeignKey("estudios.id"), index=True)
+    caratula: Mapped[str] = mapped_column(String(400))
+    numero: Mapped[str | None] = mapped_column(String(60))
+    fuero: Mapped[str | None] = mapped_column(String(60))
+    jurisdiccion: Mapped[str] = mapped_column(String(40), default="san_juan")
+    estado: Mapped[str] = mapped_column(String(20), default="abierto")  # abierto | archivado
+    creado_en: Mapped[datetime] = mapped_column(default=ahora)
+
+
+class DocumentoExpediente(BasePrivada):
+    """Texto extraído e inmutable. Los bloques son recortes exactos, para citar hechos."""
+
+    __tablename__ = "documentos_expediente"
+    __table_args__ = (UniqueConstraint("expediente_id", "hash"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=nuevo_id)
+    expediente_id: Mapped[str] = mapped_column(ForeignKey("expedientes.id"), index=True)
+    nombre: Mapped[str] = mapped_column(String(200))
+    origen: Mapped[str] = mapped_column(String(20), default="archivo")  # archivo | transcripcion
+    formato: Mapped[str] = mapped_column(String(10))
+    hash: Mapped[str] = mapped_column(String(64))
+    texto: Mapped[str] = mapped_column(Text)
+    avisos: Mapped[list] = mapped_column(JSON, default=list)
+    creado_en: Mapped[datetime] = mapped_column(default=ahora)
+    # Una lectura con IA deriva de su imagen; una foto de un chat, del chat.
+    deriva_de: Mapped[str | None] = mapped_column(String(32))
+
+
+class ArchivoExpediente(BasePrivada):
+    __tablename__ = "archivos_expediente"
+    documento_id: Mapped[str] = mapped_column(ForeignKey("documentos_expediente.id"), primary_key=True)
+    contenido: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class BloqueExpediente(BasePrivada):
+    __tablename__ = "bloques_expediente"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    documento_id: Mapped[str] = mapped_column(ForeignKey("documentos_expediente.id"), index=True)
+    orden: Mapped[int]
+    pagina: Mapped[int | None]
+    inicio: Mapped[int]
+    fin: Mapped[int]
+    texto: Mapped[str] = mapped_column(Text)
+    fecha: Mapped[datetime | None]  # en chats: cuándo se mandó el mensaje
+    autor: Mapped[str | None] = mapped_column(String(120))  # en chats: quién lo mandó
+
+
+class Nota(BasePrivada):
+    __tablename__ = "notas"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=nuevo_id)
+    expediente_id: Mapped[str] = mapped_column(ForeignKey("expedientes.id"), index=True)
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuarios.id"))
+    texto: Mapped[str] = mapped_column(Text)
+    creada_en: Mapped[datetime] = mapped_column(default=ahora)
+
+
+class Vencimiento(BasePrivada):
+    """Agenda. Los plazos los carga la abogada: el sistema todavía no los calcula."""
+
+    __tablename__ = "vencimientos"
+    __table_args__ = (Index("ix_vencimientos_agenda", "estudio_id", "hecho", "fecha"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=nuevo_id)
+    estudio_id: Mapped[str] = mapped_column(ForeignKey("estudios.id"))
+    expediente_id: Mapped[str | None] = mapped_column(ForeignKey("expedientes.id"), index=True)
+    titulo: Mapped[str] = mapped_column(String(300))
+    fecha: Mapped[date]
+    tipo: Mapped[str] = mapped_column(String(20), default="vencimiento")  # vencimiento | audiencia | recordatorio
+    hecho: Mapped[bool] = mapped_column(default=False)
+    creado_en: Mapped[datetime] = mapped_column(default=ahora)
+
+
+# --- voz ---------------------------------------------------------------------
+class Grabacion(BasePrivada):
+    """Audio de una entrevista o audiencia. Se transcribe en el propio servidor: no sale a ningún proveedor."""
+
+    __tablename__ = "grabaciones"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=nuevo_id)
+    expediente_id: Mapped[str] = mapped_column(ForeignKey("expedientes.id"), index=True)
+    nombre: Mapped[str] = mapped_column(String(200))
+    formato: Mapped[str] = mapped_column(String(10))  # mp3 | wav | ogg | m4a | webm
+    contenido: Mapped[bytes] = mapped_column(LargeBinary)
+    documento_id: Mapped[str | None] = mapped_column(ForeignKey("documentos_expediente.id"))
+    creada_en: Mapped[datetime] = mapped_column(default=ahora)
+
+
+class Audio(BasePrivada):
+    """Lectura en voz de una respuesta ya generada: escucharla otra vez no vuelve a pagar."""
+
+    __tablename__ = "audios"
+    __table_args__ = (UniqueConstraint("trabajo_id", "hash"),)
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    trabajo_id: Mapped[str] = mapped_column(ForeignKey("trabajos.id"))
+    hash: Mapped[str] = mapped_column(String(64))
+    tipo: Mapped[str] = mapped_column(String(40))
+    contenido: Mapped[bytes] = mapped_column(LargeBinary)
+    creado_en: Mapped[datetime] = mapped_column(default=ahora)
+
+
+# --- conversación con el asistente -------------------------------------------
+class Conversacion(BasePrivada):
+    __tablename__ = "conversaciones"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=nuevo_id)
+    estudio_id: Mapped[str] = mapped_column(ForeignKey("estudios.id"), index=True)
+    expediente_id: Mapped[str | None] = mapped_column(ForeignKey("expedientes.id"), index=True)
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuarios.id"))
+    titulo: Mapped[str] = mapped_column(String(200))
+    creada_en: Mapped[datetime] = mapped_column(default=ahora)
+
+
+class Turno(BasePrivada):
+    """Cada pregunta es una investigación completa: pasa por las mismas compuertas."""
+
+    __tablename__ = "turnos"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    conversacion_id: Mapped[str] = mapped_column(ForeignKey("conversaciones.id"), index=True)
+    trabajo_id: Mapped[str] = mapped_column(ForeignKey("trabajos.id"), unique=True)
+    creado_en: Mapped[datetime] = mapped_column(default=ahora)
+
+
+class Dictado(BasePrivada):
+    """Audio de una pregunta dicha en voz. Se borra apenas se transcribe."""
+
+    __tablename__ = "dictados"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=nuevo_id)
+    estudio_id: Mapped[str] = mapped_column(ForeignKey("estudios.id"))
+    contenido: Mapped[bytes] = mapped_column(LargeBinary)
+    creado_en: Mapped[datetime] = mapped_column(default=ahora)

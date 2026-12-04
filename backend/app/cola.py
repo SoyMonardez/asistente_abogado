@@ -1,10 +1,10 @@
 """Cola de trabajos persistente e idempotente."""
 from datetime import timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 
 from .db import Base
-from .modelos_privados import EventoTrabajo, Trabajo, ahora
+from .modelos_privados import Audio, EventoTrabajo, Trabajo, Turno, ahora
 
 ARRIENDO = timedelta(minutes=5)
 FINALES = {"completado", "fallido", "cancelado"}
@@ -14,7 +14,8 @@ class Cola:
     def __init__(self, base: Base):
         self.base = base
 
-    def encolar(self, *, estudio_id: str, usuario_id: str, tipo: str, clave: str, datos: dict) -> Trabajo:
+    def encolar(self, *, estudio_id: str, usuario_id: str, tipo: str, clave: str, datos: dict,
+                resultado_inmediato: dict | None = None) -> Trabajo:
         """Repetir la misma clave devuelve el trabajo existente: no duplica gasto."""
         with self.base.escritura() as s:
             existente = s.scalar(
@@ -26,8 +27,13 @@ class Cola:
                 return existente
             t = Trabajo(estudio_id=estudio_id, usuario_id=usuario_id, tipo=tipo,
                         clave_idempotencia=clave, datos=datos)
+            if resultado_inmediato is not None:
+                t.resultado, t.estado, t.terminado_en = resultado_inmediato, "completado", ahora()
             s.add(t)
             s.flush()
+            if resultado_inmediato is not None:
+                s.add(EventoTrabajo(trabajo_id=t.id, tipo="completado"))
+                return t
             s.add(EventoTrabajo(trabajo_id=t.id, tipo="encolado"))
             return t
 
@@ -88,6 +94,16 @@ class Cola:
             s.add(EventoTrabajo(trabajo_id=trabajo_id, tipo="cancelado"))
             return True
 
+    def por_clave(self, estudio_id: str, clave: str) -> Trabajo | None:
+        with self.base.lectura() as s:
+            return s.scalar(select(Trabajo).where(Trabajo.estudio_id == estudio_id,
+                                                  Trabajo.clave_idempotencia == clave))
+
+    def listar(self, estudio_id: str, tipo: str, limite: int = 50) -> list[Trabajo]:
+        with self.base.lectura() as s:
+            return list(s.scalars(select(Trabajo).where(Trabajo.estudio_id == estudio_id, Trabajo.tipo == tipo)
+                                  .order_by(Trabajo.creado_en.desc()).limit(limite)))
+
     def ver(self, trabajo_id: str, estudio_id: str, desde: int = 0) -> tuple[Trabajo, list[EventoTrabajo]] | None:
         with self.base.lectura() as s:
             t = s.scalar(select(Trabajo).where(
@@ -98,3 +114,13 @@ class Cola:
                 EventoTrabajo.trabajo_id == trabajo_id, EventoTrabajo.id > desde)
                 .order_by(EventoTrabajo.id)).all()
             return t, list(eventos)
+
+
+def borrar_trabajos(s, ids: list[str]) -> None:
+    """Dentro de una transacción: los trabajos y lo que depende de ellos (avances, audios, turnos).
+    Los movimientos de gasto quedan: son la contabilidad."""
+    if not ids:
+        return
+    for modelo, columna in ((Audio, Audio.trabajo_id), (EventoTrabajo, EventoTrabajo.trabajo_id), (Turno, Turno.trabajo_id)):
+        s.execute(delete(modelo).where(columna.in_(ids)))
+    s.execute(delete(Trabajo).where(Trabajo.id.in_(ids)))

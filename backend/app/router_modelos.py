@@ -40,15 +40,23 @@ class Funcion(_Estricto):
 
 class Presupuesto(_Estricto):
     bolsas_usd: dict[Literal["interna", "abogada", "voz"], float]
-    tope_diario_usd: dict[Literal["interna", "abogada", "voz"], float]
+    tope_diario_usd: dict[Literal["interna", "abogada", "voz"], float] = {}  # vacío: sin tope diario
     tope_investigacion_usd: dict[str, float]
     alertas: list[int]
+
+
+class ConfigVoz(_Estricto):
+    modelo_tts: str
+    modelo_tts_vivo: str | None = None  # conversación por voz: el más rápido en empezar a hablar
+    usd_por_mil_caracteres: float
+    max_caracteres: int
 
 
 class Catalogo(_Estricto):
     modelos: dict[str, Modelo]
     busqueda_web_usd: float
     funciones: dict[str, Funcion]
+    voz: ConfigVoz
     respaldo_automatico: Literal[False]  # el plan lo prohíbe
     presupuesto: Presupuesto
 

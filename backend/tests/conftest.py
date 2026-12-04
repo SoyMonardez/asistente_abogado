@@ -31,13 +31,13 @@ def acceso(bases):
 
 @pytest.fixture
 def abogada(acceso):
-    return acceso.crear_usuario(correo="abogada@ejemplo.test", nombre="Abogada", rol="abogada", clave=CLAVE)[0]
+    return acceso.crear_usuario(usuario="abogada", nombre="Abogada", rol="abogada", clave=CLAVE)
 
 
 @pytest.fixture
 def admin(acceso, abogada):
-    return acceso.crear_usuario(correo="admin@ejemplo.test", nombre="Admin", rol="admin", clave=CLAVE,
-                                estudio_id=abogada.estudio_id)[0]
+    return acceso.crear_usuario(usuario="admin", nombre="Admin", rol="admin", clave=CLAVE,
+                                estudio_id=abogada.estudio_id)
 
 
 @pytest.fixture

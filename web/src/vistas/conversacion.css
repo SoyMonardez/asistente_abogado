@@ -1,0 +1,79 @@
+.barra-voz {
+  position: sticky;
+  bottom: .75rem;
+  margin: 1.5rem auto 0;
+  width: min(100%, 48rem);
+  background: var(--papel);
+  border-radius: 1.7rem;
+  box-shadow: 0 8px 20px var(--papel);
+}
+.entrada-voz {
+  display: flex;
+  gap: .35rem;
+  align-items: center;
+  padding: .45rem;
+  border: 1px solid #303033;
+  border-radius: 1.7rem;
+  background: #202022;
+}
+.entrada-voz:focus-within { border-color: #65656b; }
+.entrada-voz textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  max-height: 9rem;
+  field-sizing: content;
+  resize: none;
+  background: transparent;
+  border: none;
+  padding: .45rem .75rem;
+  font-size: 1rem;
+  box-shadow: none;
+}
+.entrada-voz button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border-radius: 50%;
+  color: white;
+  background: transparent;
+  border: none;
+}
+.entrada-voz button:hover { background: #39393d; }
+.entrada-voz button[aria-pressed=true] { background: #833533; }
+.entrada-voz button.azul { background: #2864c9; }
+.entrada-voz button.azul:hover { background: #3477e9; }
+.entrada-voz svg { width: 1.25rem; }
+.estado-voz { display: grid; justify-items: center; gap: .4rem; padding: 1rem .5rem; }
+.estado-voz small { color: #b0b0ba; }
+.orbe {
+  width: clamp(4rem, 12vh, 6rem);
+  aspect-ratio: 1;
+  margin: .5rem;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 90% 48% at 75% 110%, #bed2ff 55%, white 76%, transparent 100%),
+    linear-gradient(165deg, #1341d6 10%, #417bf7 52%, #bcd6ff 82%);
+  box-shadow: inset 0 -5px 14px #ffffff54, 0 0 30px #245eff26;
+  animation: respirar 3s ease-in-out infinite alternate;
+}
+.orbe[data-fase="Grabando…"], .orbe[data-fase="Leyendo en voz alta"] { animation-duration: .52s; }
+.orbe[data-fase="silencio"] { filter: grayscale(1); animation: none; }
+@keyframes respirar { to { transform: scale(1.09) rotate(-12deg); } }
+@media (prefers-reduced-motion: reduce) { .orbe { animation: none; } }
+
+.estado-voz .aclaracion { max-height: 4.5rem; overflow: auto; overflow-wrap: anywhere; color: var(--tinta); }
+/* Lo que se va reconociendo mientras se habla: lo confirmado en tinta, lo provisorio más suave. */
+.transcripcion-viva {
+  max-width: 38rem; max-height: 6.5rem; margin: 0; overflow: auto; overflow-wrap: anywhere;
+  text-align: center; font-size: 1.05rem; line-height: 1.45; color: var(--tinta);
+}
+.transcripcion-viva .interino { color: #8f8f99; transition: color .2s ease; }
+
+/* Paso actual de la investigación en el chat: una sola línea que va cambiando. */
+.paso-vivo { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+.paso-vivo > span:nth-child(2) { animation: aparecer .35s ease; }
+.paso-vivo a { margin-left: auto; font-size: .85rem; }
+@keyframes aparecer { from { opacity: 0; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .paso-vivo > span:nth-child(2) { animation: none; } }

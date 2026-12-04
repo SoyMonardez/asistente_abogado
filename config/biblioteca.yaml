@@ -1,0 +1,34 @@
+# Biblioteca de base: se carga con `python -m app.cli cargar-biblioteca`.
+# Las nacionales se traen de argentina.gob.ar/normativa (texto actualizado de InfoLEG cuando existe, si no el
+# original), un pedido cada 10 segundos. El resto se busca y se trae a pedido durante cada investigación.
+# Las provinciales se bajan del Digesto oficial de San Juan.
+
+nacional:  # id de InfoLEG: número de ley y nombre
+  - {infoleg_id: 804, nombre: "Ley 24430 - Constitución Nacional"}
+  - {infoleg_id: 235975, nombre: "Ley 26994 - Código Civil y Comercial"}
+  - {infoleg_id: 25552, nombre: "Ley 20744 - Contrato de Trabajo"}
+  - {infoleg_id: 412, nombre: "Ley 24013 - Empleo"}
+  - {infoleg_id: 64555, nombre: "Ley 25323 - Indemnizaciones laborales"}
+  - {infoleg_id: 93595, nombre: "Ley 25877 - Régimen laboral"}
+  - {infoleg_id: 141792, nombre: "Ley 26390 - Trabajo infantil y adolescente"}
+  - {infoleg_id: 192152, nombre: "Ley 26727 - Trabajo agrario"}
+  - {infoleg_id: 210489, nombre: "Ley 26844 - Casas particulares"}
+  - {infoleg_id: 27971, nombre: "Ley 24557 - Riesgos del trabajo"}
+  - {infoleg_id: 203798, nombre: "Ley 26773 - Reparación de daños laborales"}
+  - {infoleg_id: 341093, nombre: "Ley 27555 - Teletrabajo"}
+  - {infoleg_id: 401266, nombre: "Ley 27742 - Ley Bases"}
+  - {infoleg_id: 423680, nombre: "Ley 27802 - Modernización laboral"}
+  - {infoleg_id: 638, nombre: "Ley 24240 - Defensa del consumidor"}
+  - {infoleg_id: 110778, nombre: "Ley 26061 - Protección integral de niñas, niños y adolescentes"}
+  - {infoleg_id: 152155, nombre: "Ley 26485 - Protección integral a las mujeres"}
+  - {infoleg_id: 16546, nombre: "Ley 11179 - Código Penal"}
+  - {infoleg_id: 64790, nombre: "Ley 25326 - Protección de datos personales"}
+  - {infoleg_id: 22363, nombre: "Ley 19549 - Procedimientos administrativos"}
+
+san_juan:
+  - titulo: "Ley 988-O: Código Procesal Civil, Comercial y Minería de San Juan"
+    numero: "988-O"
+    url: "https://www.digestosanjuan.gob.ar/Leyes/5180/LP-988-O.PDF"
+  - titulo: "Ley 754-O: Código Procesal Penal de San Juan"
+    numero: "754-O"
+    url: "https://www.digestosanjuan.gob.ar/Leyes/4245/LP-754-O.PDF"

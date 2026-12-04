@@ -1,7 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
-import pyotp
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import select, text, update
@@ -29,12 +28,15 @@ def test_entorno_real_apagado():
 
 
 # --- acceso ---
-def test_acceso_y_codigo_de_un_solo_uso(acceso, abogada):
-    codigo = pyotp.TOTP(abogada.totp_secreto).now()
-    token = acceso.entrar(abogada.correo, CLAVE, codigo)
+def test_acceso_con_usuario_y_clave(acceso, abogada):
+    token = acceso.entrar(" ABOGADA ", CLAVE)
     assert acceso.usuario_de(token).id == abogada.id
     with pytest.raises(AccesoDenegado):
-        acceso.entrar(abogada.correo, CLAVE, codigo)
+        acceso.entrar("nadie", CLAVE)
+    with pytest.raises(ValueError, match="ya existe"):
+        acceso.crear_usuario(usuario="abogada", nombre="Otra", rol="abogada", clave=CLAVE)
+    with pytest.raises(ValueError, match="sin espacios"):
+        acceso.crear_usuario(usuario="con espacio", nombre="Otra", rol="abogada", clave=CLAVE)
     acceso.salir(token)
     assert acceso.usuario_de(token) is None
 
@@ -42,9 +44,9 @@ def test_acceso_y_codigo_de_un_solo_uso(acceso, abogada):
 def test_bloqueo_por_intentos(acceso, abogada, bases):
     for _ in range(5):
         with pytest.raises(AccesoDenegado):
-            acceso.entrar(abogada.correo, "incorrecta", "000000")
+            acceso.entrar(abogada.usuario, "incorrecta")
     with pytest.raises(AccesoDenegado):
-        acceso.entrar(abogada.correo, CLAVE, pyotp.TOTP(abogada.totp_secreto).now())
+        acceso.entrar(abogada.usuario, CLAVE)
     with bases.privada.lectura() as s:
         assert s.get(Usuario, abogada.id).bloqueado_hasta > ahora()
         assert len(s.scalars(select(Auditoria).where(Auditoria.accion == "acceso_fallido")).all()) == 5
@@ -92,7 +94,8 @@ def test_costos(router):
     assert router.costo("claude-haiku-5-5", Uso(entrada=100_000)) == 10_000
     assert router.costo("claude-haiku-5-5", Uso(entrada=100_001)) == 50_001  # cambia de tramo
     assert router.costo("claude-opus-5-5", Uso(busquedas_web=2)) == 20_000
-    assert router.peor_caso("investigar", 20_000) == 260_000
+    # 20.000 tokens a precio de escritura de caché (5 USD/M) y 16.000 de salida (20 USD/M).
+    assert router.peor_caso("investigar", 20_000) == 420_000
 
 
 def test_sonnet_apagado(router):
@@ -107,26 +110,44 @@ def test_prueba_interna_no_gasta_lo_de_la_abogada(presupuesto, abogada, admin):
     assert saldo == {"interna": 1_000_000, "abogada": 0, "voz": 0}
 
 
-def test_tope_por_investigacion_y_diario(presupuesto, abogada):
-    m = presupuesto.reservar(abogada, "investigar", 700_000, investigacion_id="i1", modo="investigar")
+def test_resumen_con_lo_de_hoy_y_el_costo_por_investigacion(presupuesto, abogada):
+    for inv, funcion, monto in (("i1", "conversar", 1_000), ("i1", "investigar", 300_000), ("i1", "verificar", 100_000),
+                                ("i2", "investigar_profundo", 200_000), ("c3", "conversar", 2_000)):
+        m = presupuesto.reservar(abogada, funcion, monto, investigacion_id=inv, modo="investigar")
+        presupuesto.liquidar_monto(m, monto, {})
+    b = next(x for x in presupuesto.resumen(abogada.estudio_id) if x["bolsa"] == "abogada")
+    assert b["hoy"] == b["comprometido"] == 603_000
+    assert b["investigaciones"] == {"cantidad": 2, "costo": 601_000}  # la charla sola (c3) no cuenta
+
+
+def test_tope_por_investigacion_sin_tope_diario(presupuesto, abogada):
+    m = presupuesto.reservar(abogada, "investigar", 1_400_000, investigacion_id="i1", modo="investigar")
     with pytest.raises(SinSaldo, match="investigación"):
         presupuesto.reservar(abogada, "verificar", 200_000, investigacion_id="i1", modo="investigar")
     presupuesto.liquidar(m, "claude-opus-5-5", Uso(entrada=10_000))  # 0,04 reales: se libera el resto
     presupuesto.reservar(abogada, "verificar", 200_000, investigacion_id="i1", modo="investigar")
-    with pytest.raises(SinSaldo, match="hoy"):
+    # Sin tope diario: el día sigue aunque se gaste mucho.
+    for _ in range(4):
         presupuesto.reservar(abogada, "investigar", 2_900_000)
+
+
+def test_tope_diario_si_se_configura(presupuesto, abogada):
+    presupuesto.reglas.tope_diario_usd["abogada"] = 3.0
+    presupuesto.reservar(abogada, "investigar", 2_900_000)
+    with pytest.raises(SinSaldo, match="hoy"):
+        presupuesto.reservar(abogada, "investigar", 200_000)
 
 
 def test_reservas_simultaneas_no_superan_el_tope(presupuesto, abogada):
     def intentar(_):
         try:
-            return presupuesto.reservar(abogada, "investigar", 1_000_000)
+            return presupuesto.reservar(abogada, "investigar", 500_000, investigacion_id="i9", modo="investigar")
         except SinSaldo:
             return None
 
     with ThreadPoolExecutor(8) as ex:
         logradas = [r for r in ex.map(intentar, range(12)) if r]
-    assert len(logradas) == 3  # tope diario de US$ 3
+    assert len(logradas) == 3  # tope de US$ 1,50 por investigación
 
 
 def test_alertas_una_sola_vez(presupuesto, abogada, bases):
@@ -142,8 +163,7 @@ def test_alertas_una_sola_vez(presupuesto, abogada, bases):
     assert gastar(500_000) == [50]
     assert gastar(3_300_000) == [50, 80]
     assert gastar(2_200_000) == [50, 80, 100]
-    with pytest.raises(SinSaldo):
-        presupuesto.reservar(abogada, "presentar", 1)
+    assert gastar(1_000_000) == [50, 80, 100]  # pasado el total avisa, pero no frena
 
 
 def test_corte_sin_respuesta_cuenta_como_gasto(presupuesto, abogada, bases):

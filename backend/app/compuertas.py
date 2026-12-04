@@ -134,7 +134,9 @@ _ORDINALES = {r + g: str(i + 1) for i, r in enumerate("primer segund tercer cuar
 _ORDINALES |= {"primer": "1", "tercer": "3"}
 _PARTES = {"tercera": "1/3", "terceras": "1/3", "cuarta": "1/4", "cuartas": "1/4", "quinta": "1/5", "quintas": "1/5"}
 _NO_FRACCION = {"lugar", "parrafo", "inciso", "apartado", "punto", "orden", "grado"}
-_TOKEN = re.compile(r"\d+(?:\.\d{3})*(?:,\d+)?|[%$]|[a-z]+")
+_SUELDOS = {"sueldo", "sueldos", "salario", "salarios", "remuneracion", "remuneraciones"}
+# "7 y 1/2" es siete y medio, no un 1 y un 2. Las fechas y los números de norma se sacan antes.
+_TOKEN = re.compile(r"(?<![\d/])\d{1,2}/\d{1,2}(?![\d/])|\d+(?:\.\d{3})*(?:,\d+)?|[%$]|[a-z]+")
 
 
 def cantidades(p: str) -> list[tuple[str, str]]:
@@ -156,7 +158,8 @@ def cantidades(p: str) -> list[tuple[str, str]]:
             halladas.append([_ORDINALES[w], "", i, i + 1])
         elif w in _PARTES and sig in {"parte", "partes"}:
             halladas.append([_PARTES[w], "", i, i + 2])
-        elif w in {"medio", "media"} and (sig in _MEDIDAS or (ver(i - 1) == "y" and ver(i - 2) in _MEDIDAS)):
+        elif w in {"medio", "media"} and (sig in _MEDIDAS or (ver(i - 1) == "y" and (
+                ver(i - 2) in _MEDIDAS or ver(i - 2)[:1].isdigit() or ver(i - 2) in _UNIDADES or ver(i - 2) in _DECENAS))):
             halladas.append(["1/2", "", i, i + 1])
         elif w in _FRACCIONES and sig not in _NO_FRACCION:
             halladas.append([_FRACCIONES[w], "", i, i + 1])
@@ -184,6 +187,7 @@ def cantidades(p: str) -> list[tuple[str, str]]:
             halladas.append([str(total + parcial), "", i, j])
         i = halladas[-1][3]
     # De atrás para adelante: en "uno a seis años" y "dos (2) años" la medida vale para ambos.
+    extra = []
     for k in range(len(halladas) - 1, -1, -1):
         h = halladas[k]
         prox = halladas[k + 1] if k + 1 < len(halladas) else None
@@ -191,11 +195,14 @@ def cantidades(p: str) -> list[tuple[str, str]]:
             h[1] = _MEDIDAS[ver(h[3])]
             if ver(h[3] + 1) in _CALIFICA:
                 h[1] += " " + _CALIFICA[ver(h[3] + 1)]
+            # "un mes de sueldo" también es "un sueldo" (no al revés: un año de sueldos no es un sueldo).
+            if h[1] == "mes" and ver(h[3] + 1) == "de" and ver(h[3] + 2) in _SUELDOS:
+                extra.append((h[0], "sueldo"))
         elif ver(h[2] - 1) == "$":
             h[1] = "peso"
         elif prox and (prox[2] == h[3] and prox[0] == h[0] or prox[2] == h[3] + 1 and ver(h[3]) in {"a", "o", "y", "hasta"}):
             h[1] = prox[1]
-    return [(v, m) for v, m, *_ in halladas]
+    return [(v, m) for v, m, *_ in halladas] + extra
 
 
 def numeros(p: str) -> set[str]:
@@ -227,7 +234,40 @@ def precedentes(texto: str) -> set[str]:
 # --- compuertas --------------------------------------------------------------
 _EXCEPCION = re.compile(r"\b(salvo|excepto|excepcion|a menos que|con excepcion|no obstante|sin perjuicio|"
                         r"no sera aplicable|no se aplica|quedan? excluid[oa]s?)\b")
-_NEGACION = re.compile(r"\b(no|nunca|jamas|tampoco|ningun[oa]?|prohib\w+|improcedente|nul[oa]s?)\b")
+# "En caso de incumplimiento de esta prohibición" remite a otra oración: no niega nada por sí misma.
+_NEGACION = re.compile(r"\b(no|nunca|jamas|tampoco|ningun[oa]?|(?<!esta )(?<!dicha )(?<!tal )(?<!esa )prohib\w+|"
+                       r"improcedente|nul[oa]s?)\b")
+_VACIAS = set("para como sobre desde cuando donde este esta estos estas dicho dicha dichos dichas presente caso casos "
+              "sera seran podra podran haya hayan otra otro otras otros toda todo todas todos cual cuales "
+              "articulo articulos inciso incisos parrafo ley leyes norma normas dispuesto establecido previsto "
+              "prevista supuesto supuestos".split())
+
+
+def _cercano(completo: str, citas: list[str]) -> str:
+    """Los párrafos del artículo donde está lo citado y el que sigue: ahí una salvedad cambia lo citado.
+    Las de otros párrafos (un inciso que trata otra cosa) las revisa el verificador, que ve el artículo entero."""
+    parrafos = [x for x in completo.split("\n") if x.strip()]
+    planos = [plano(x) for x in parrafos]
+    elegidos = set()
+    for cita in map(plano, citas):
+        donde = [i for i, x in enumerate(planos) if cita[:60] in x or cita[-60:] in x]
+        if not donde:
+            return completo  # no se pudo ubicar: se mira todo el artículo
+        elegidos |= set(range(min(donde), max(donde) + 2))
+    return "\n".join(parrafos[i] for i in sorted(elegidos) if i < len(parrafos)) or completo
+
+
+def _salvedades(completo: str) -> list[tuple[str, set[str]]]:
+    """Cada salvedad del artículo: el fragmento ("salvo prueba en contrario") y sus palabras propias."""
+    p = plano(completo)
+    original = normalizar(completo)
+    legible = original if len(original) == len(p) else p
+    salida = []
+    for m in _EXCEPCION.finditer(p):
+        fin = m.end() + (re.search(r"[,.;:()]|$", p[m.end():m.end() + 90]).start())
+        palabras = {w for w in re.findall(r"[a-z]{4,}|\d+", p[m.end():fin]) if w not in _VACIAS}
+        salida.append((legible[m.start():fin].strip(), palabras))
+    return salida
 
 
 def _existencia(a: Afirmacion, c: Contexto):
@@ -257,12 +297,18 @@ def _datos(a: Afirmacion, c: Contexto):
     soporte = plano(" \n ".join(b.articulo_completo for b in citados))
     titulos = plano(" ".join(f"{b.titulo} {b.caratula or ''} {b.tribunal or ''}" for b in citados))
     leyes_ok = leyes(soporte) | leyes(titulos) | {_entero(plano(b.numero)) for b in citados if b.numero}
-    arts_ok = articulos(soporte) | {plano(b.articulo).replace(" ", "") for b in citados if b.articulo}
+    # Un artículo leído en esta investigación se puede nombrar ("como dice el art. 182"); uno inventado, no.
+    # Que lo que se le atribuye sea correcto lo revisa el verificador, que ve el número de cada artículo citado.
+    leidos = [c.bloques[i] for i in c.leidos if i in c.bloques]
+    arts_ok = articulos(soporte) | {plano(b.articulo).replace(" ", "") for b in citados + leidos if b.articulo}
     fechas_ok = fechas(soporte) | fechas(titulos) | {(b.fecha.year, b.fecha.month, b.fecha.day) for b in citados if b.fecha}
     # Las cifras deben estar en el fragmento resaltado, no en cualquier parte del artículo.
     visible = [plano(x.texto) for x in a.citas] + [plano(c.calculos[k]) for k in a.calculos if k in c.calculos]
     medidas_ok = set().union(*map(medidas, visible))
-    numeros_ok = set().union(*map(numeros, visible)) | numeros(titulos) | {str(f[0]) for f in fechas_ok}
+    # "el 182" o "la 27.802" a secas: un número de artículo o de ley con respaldo no es una cifra suelta.
+    referencias = {m.group() for x in arts_ok if (m := re.match(r"\d+", x))} | {x.split("-")[0] for x in leyes_ok}
+    numeros_ok = (set().union(*map(numeros, visible)) | numeros(titulos) | {str(f[0]) for f in fechas_ok}
+                  | referencias)
     for k in a.calculos:
         if k not in c.calculos:
             yield Falla("calculo_inexistente", f"El cálculo {k} no lo hizo el sistema")
@@ -332,9 +378,15 @@ def _alcance(a: Afirmacion, c: Contexto):
         derogado = b.derogada or re.match(r"^\W*art\w*\W*\d+\w*\W*\(?\s*(articulo )?derogad[oa]\b", completo)
         if derogado and "derogad" not in p:
             yield Falla("norma_derogada", "Usa una norma derogada sin decirlo")
-        if b.tipo == "norma" and _EXCEPCION.search(completo) and not _EXCEPCION.search(p) and not re.search(
-                r"\b(excluy\w+|limit\w+|condicion\w*|siempre que|solo si)\b", p):
-            yield Falla("excepcion_omitida", "El artículo tiene una salvedad que la afirmación no menciona")
+        cerca = _cercano(b.articulo_completo, [x.texto for x in a.citas
+                                               if c.bloques[x.bloque_id].articulo_completo == b.articulo_completo])
+        if b.tipo == "norma" and _EXCEPCION.search(plano(cerca)) and not _EXCEPCION.search(p) and not re.search(
+                r"\b(excluy\w+|limit\w+|condicion\w*|siempre que|solo si|salvedad\w*)\b", p):
+            # Vale nombrarla con otras palabras: "admite prueba en contrario" menciona "salvo prueba en contrario".
+            for fragmento, palabras in _salvedades(cerca):
+                if not palabras or len(palabras & set(re.findall(r"[a-z]{4,}|\d+", p))) < min(2, len(palabras)):
+                    yield Falla("excepcion_omitida", f'El artículo dice "{fragmento}" y la afirmación no lo menciona')
+                    break
         if a.etiqueta == "norma" and _NEGACION.search(plano(cita.texto)) and not _NEGACION.search(p):
             yield Falla("negacion_omitida", "La cita niega o prohíbe algo y la afirmación no")
 

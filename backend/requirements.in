@@ -2,14 +2,14 @@ fastapi
 uvicorn
 sqlalchemy
 alembic
+anthropic
 sqlcipher3
 pydantic
 pydantic-settings
 argon2-cffi
-pyotp
 pyyaml
 pdfplumber
 httpx
 python-multipart
 pytest
-segno
+tzdata

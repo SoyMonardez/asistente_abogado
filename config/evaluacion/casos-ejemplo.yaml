@@ -1,0 +1,18 @@
+# Casos de evaluación. Este archivo es un EJEMPLO de formato: los casos reales los arma la abogada,
+# con consultas ficticias y las citas que una respuesta correcta debería incluir.
+#
+#   python -m app.cli evaluar config/evaluacion/casos-ejemplo.yaml --modo investigar
+#
+# debe_citar: cada línea es un conjunto de palabras que tiene que aparecer en alguna fuente citada
+# (título y artículo). Es una ayuda para la revisión, no reemplaza la calificación de la abogada.
+casos:
+  - id: plazo-indemnizacion-despido
+    consulta: ¿Cuál es el plazo para reclamar la indemnización por despido y desde cuándo se cuenta?
+    jurisdiccion: san_juan
+    debe_citar: []
+    notas: Completar con la norma y el artículo que corresponden una vez cargadas las fuentes.
+  - id: competencia-reclamo-laboral
+    consulta: ¿Qué juzgado es competente para un reclamo laboral contra un empleador con domicilio en San Juan?
+    jurisdiccion: san_juan
+    debe_citar: []
+    notas: Debe mencionar las salvedades de competencia si la norma las tiene.

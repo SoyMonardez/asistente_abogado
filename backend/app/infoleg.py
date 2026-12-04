@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
+from sqlalchemy import text
 from sqlalchemy.dialects.sqlite import insert
 
 from .db import Base
@@ -66,4 +67,5 @@ def importar(base: Base, fichas: Path, modificadas: Path, datos_al: date,
         for f in _filas(modificadas)))
     with base.escritura() as s:
         s.merge(EstadoInfoleg(id=1, datos_al=datos_al))
+        s.execute(text("INSERT INTO infoleg_fichas_fts(infoleg_fichas_fts) VALUES ('rebuild')"))
     return n, m

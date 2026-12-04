@@ -1,22 +1,45 @@
-# Por ahora, solo la API. Se suman: web, worker-investigacion, worker-whisper y pasarela-voz.
+# Demo local: API, trabajador de investigaciones y transcriptor. Para publicar con HTTPS, sumar
+# docker-compose.produccion.yml (ver README). Falta la pasarela de voz en tiempo real.
 name: asistente-demo
+
+x-seguro: &seguro
+  env_file: .env
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
 
 services:
   api:
-    build: {context: ., dockerfile: backend/Dockerfile}
-    env_file: .env
-    # Solo esta computadora. Nunca publicar este puerto en internet.
-    ports: ["127.0.0.1:8000:8000"]
-    volumes: ["datos-demo:/app/datos"]
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    restart: unless-stopped
+    <<: *seguro
+    build: {context: ., dockerfile: backend/Dockerfile, args: {CON_WHISPER: "1"}}
+    # Solo esta computadora. Nunca publicar este puerto en internet. API_PUERTO si el 8000 está ocupado.
+    ports: ["127.0.0.1:${API_PUERTO:-8000}:8000"]
+    volumes: ["datos-demo:/app/datos", "copias-demo:/app/copias", "modelos-whisper:/app/modelos"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/salud', timeout=3)"]
       interval: 30s
       timeout: 5s
 
+  trabajador:
+    <<: *seguro
+    build: {context: ., dockerfile: backend/Dockerfile}
+    command: ["python", "-m", "app.trabajador"]
+    # Sin puertos: solo toma trabajos de la cola.
+    volumes: ["datos-demo:/app/datos"]
+    # La API crea y migra las bases primero.
+    depends_on: {api: {condition: service_healthy}}
+
+  transcriptor:
+    <<: *seguro
+    build: {context: ., dockerfile: backend/Dockerfile, args: {CON_WHISPER: "1"}}
+    command: ["python", "-m", "app.trabajador", "--tipos", "transcripcion"]
+    # El modelo de Whisper se baja la primera vez y queda guardado. El audio no sale del servidor.
+    volumes: ["datos-demo:/app/datos", "modelos-whisper:/app/modelos"]
+    depends_on: {api: {condition: service_healthy}}
+
 volumes:
   datos-demo:
+  copias-demo:
+  modelos-whisper:

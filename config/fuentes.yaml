@@ -4,9 +4,11 @@
 #   directo -> condiciones revisadas: el sistema puede pedirlo, en forma pausada.
 # Ningún sitio pasa a "directo" sin revisar antes sus condiciones de uso.
 fuentes:
+  # El investigador trae de acá las leyes nacionales que necesita (texto actualizado de InfoLEG).
+  - {dominio: argentina.gob.ar, nombre: Normativa nacional (argentina.gob.ar / InfoLEG), jurisdiccion: nacional, acceso: directo, motivo: "robots.txt permite /normativa con 10 s entre pedidos. Autorizado el 04/12/2026"}
   - {dominio: infoleg.gob.ar, nombre: InfoLEG, jurisdiccion: nacional, acceso: manual, motivo: Respondió 403 a pedidos automáticos}
   - {dominio: saij.gob.ar, nombre: SAIJ, jurisdiccion: nacional, acceso: manual, motivo: Respondió 403 a pedidos automáticos}
   - {dominio: boletinoficial.gob.ar, nombre: Boletín Oficial, jurisdiccion: nacional, acceso: manual, motivo: Faltan revisar condiciones de uso}
-  - {dominio: digestosanjuan.gob.ar, nombre: Digesto de San Juan, jurisdiccion: san_juan, acceso: manual, motivo: Faltan confirmar condiciones de uso}
+  - {dominio: digestosanjuan.gob.ar, nombre: Digesto de San Juan, jurisdiccion: san_juan, acceso: manual, motivo: Faltan confirmar condiciones de uso. Los dos códigos procesales de biblioteca.yaml se bajaron una vez con autorización}
   - {dominio: legsanjuan.gob.ar, nombre: Legislatura de San Juan, jurisdiccion: san_juan, acceso: manual, motivo: Faltan confirmar condiciones de uso}
   - {dominio: jussanjuan.gov.ar, nombre: Poder Judicial de San Juan, jurisdiccion: san_juan, acceso: manual, motivo: Respondió 418 a pedidos automáticos}
